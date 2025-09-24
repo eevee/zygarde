@@ -1,0 +1,485 @@
+"""Game sim."""
+
+"""renpy
+init -100 python in zygarde:
+"""
+import weakref
+
+
+class Actor:
+    z = 0
+    sprite = None
+    shape = None
+    facing = 'right'
+
+    never_slide = False
+
+    FACING_TO_VECTOR = dict(
+        up=Vector(0, -1),
+        down=Vector(0, 1),
+        left=Vector(-1, 0),
+        right=Vector(1, 0),
+    )
+
+    def __init__(self, *, bundle=None):
+        self.bundle = bundle
+
+    def on_enter(self, map_):
+        self.map_ = map_
+        if self.shape:
+            self.map_.collider.add(self.shape, self)
+
+    def set_facing(self, facing):
+        self.facing = facing
+
+        if self.sprite:
+            self.sprite.set_facing(facing)
+
+    def update(self, dt):
+        if self.sprite:
+            self.sprite.update(dt)
+
+    def to_renpy(self):
+        return None
+
+    def get_displayable(self):
+        return None
+
+    def move(self, d):
+        self.pos += d
+        if self.shape:
+            self.shape.move(d.x, d.y)
+
+    def move_to(self, pt):
+        self.pos.set(pt.x, pt.y)
+        if self.shape:
+            self.shape.move_to(pt)
+
+    def nudge(self, movement, no_slide=False, pushers=None):
+        if self.shape is None:
+            raise RuntimeError(f"Can't nudge actor {self!r} without a collision shape")
+        if abs(movement.x) >= EPSILON:
+            self.has_moved_since_last_pixel_snap = True
+
+        is_main_nudge = pushers is False
+        pushers = pushers or {}
+        pushers[self] = pushers.get(self, True)
+
+        collider = self.map_.collider
+        shape = self.shape
+        # Need to pass this to after_collisions.  Shouldn't need to clone it (as long as everyone is
+        # well-behaved), since sliding returns a new vector
+        previous_velocity = self.velocity
+
+        # Set up the hit callback, which also tells other actors that we hit them
+        def pass_callback(collision):
+            # Moving apart is always fine
+            if collision and collision.is_moving_away():
+                return True
+
+            return False
+            #return self:_collision_callback(collision, pushers)
+
+        # Main movement loop!  Try to slide in the direction of movement; if that fails, then try to
+        # project our movement along a surface we hit and continue, until we hit something head-on
+        # or run out of movement.
+        total_movement = Vector()
+        all_hits = []
+        stuck_counter = 0
+        world_velocity = self.velocity #XXX? + self.extrinsic_velocity
+        while True:
+            successful, hits = collider.sweep(shape, movement, pass_callback)
+            all_hits.append(hits)
+            if successful.x != 0 or successful.y != 0:
+                shape.move(successful.x, successful.y)
+                total_movement += successful
+
+            if no_slide or self.never_slide:
+                break
+            remaining = movement - successful
+            # Skip movement that's less than a tiny fraction of a pixel.
+            # This is somewhat arbitrary, but it should avoid some issues where something moves one
+            # pixel every few seconds (which looks bad), and it fixes strange behavior like trying
+            # to walk up a slope into a vertical wall and constantly doing tiny jumps due to sliding
+            # FIXME maybe should be framerate-sensitive?  otherwise this is a bad solution to
+            # walking up a wall
+            if remaining.length_sq() < EPSILON:  # i.e., remaining is less than sqrt(EPSILON)
+                break
+
+            # Find the allowed slide direction that's closest to the direction of movement.
+            movement, slid = Collision.slide_along_normals(hits, remaining)
+            # If we're sliding, and this is our main movement, also trim our velocity
+            if is_main_nudge and not self.velocity.is_zero():
+                world_velocity, _ = Collision.slide_along_normals(hits, world_velocity)
+            # Give up here if...
+            if (
+                # we were blocked...
+                not slid or
+                # we have barely any movement left...
+                (abs(movement.x) < 1/256 and abs(movement.y) < 1/256) or
+                # or our movement didn't change at all.
+                # (This one happens when we're pushing an object and it doesn't
+                # move, but we set no_slide on the collision.  Hmm.  FIXME?)
+                movement == remaining
+                ):
+                break
+
+            # Automatically break if we don't move for three iterations -- not moving once is okay
+            # because we might slide, but three indicates a bad loop somewhere
+            if successful.is_almost_zero():
+                stuck_counter = stuck_counter + 1
+                if stuck_counter >= 3:
+                    if renpy.debug:
+                        print(f"⚠️  BREAKING OUT OF LOOP BECAUSE WE'RE STUCK, OOPS -- {self!r} most recently tried to move {movement!r} and got {remaining!r} left")
+                    break
+
+        self.pos += total_movement
+
+        if is_main_nudge:
+            self.velocity = world_velocity #XXX? - self.extrinsic_velocity
+            #XXX? self.pending_velocity += self.velocity
+
+        # Inform the actor of everything it is /now hitting/
+        # XXX
+        #self.actor:each('after_collisions',
+        #    total_movement, all_hits[#all_hits], pushers, is_main_nudge, previous_velocity)
+
+        # Inform everything the actor touched that it was touched
+        # XXX
+        #for _, hits in ipairs(all_hits) do
+        #    for _, collision in ipairs(hits) do
+        #        if not collision.their_owner._pending_destruction then
+        #            collision.their_owner:each('after_collision_from', self.actor, collision)
+
+        return total_movement, all_hits
+
+
+class MapEdge(Actor):
+    def __init__(self, shape, **kwargs):
+        super().__init__(**kwargs)
+        self.shape = shape
+
+
+class ParallaxImage(Actor):
+    z = -1
+    def __init__(self, image, **kwargs):
+        super().__init__(**kwargs)
+        self.image = image
+        # XXX
+        self.pos = Vector()
+
+    @classmethod
+    def from_layer(cls, layer):
+        return cls(layer.image)
+
+    def to_renpy(self):
+        # XXX
+        return renpy.display.transform.Transform(self.image, alpha=0.25)
+
+    def get_displayable(self):
+        return self.image, 0, 0
+
+
+class TileLayerActor(Actor):
+    z = -1
+    def __init__(self, map_layer, **kwargs):
+        super().__init__(**kwargs)
+        # XXX
+        self.pos = Vector()
+
+        self.map_layer = map_layer
+
+        self.displayable = renpy.display.layout.Fixed(xfill=True, yfill=True)
+        for x, y, tileset, tile_id in self.map_layer.iter_tiles():
+            tx, ty = tileset.get_tile_position(tile_id)
+            self.displayable.add(renpy.display.layout.Crop(
+                (tx, ty, tileset.tile_width, tileset.tile_height),
+                tileset.image, xpos=x, ypos=y))
+
+    def on_enter(self, *args, **kwargs):
+        super().on_enter(*args, **kwargs)
+
+        for x, y, tileset, tile_id in self.map_layer.iter_tiles():
+            tile = tileset.tiles.get(tile_id)
+            if not tile:
+                continue
+
+            print(x, y, tileset, tile_id, tile.collision_shapes)
+            for shape in tile.collision_shapes:
+                shape = shape.clone()
+                shape.move_to(Vector(x, y))
+                print(shape)
+                self.map_.collider.add(shape, self)
+
+    def get_displayable(self):
+        return self.displayable, 0, 0
+
+
+class Player(Actor):
+    velocity = None
+    pos = None
+    walk_speed = 192
+    decision_walk = Vector()
+    interact_radius = 4
+    interact_range = 48
+    decision_interact = False
+
+    def __init__(self, *, sprite_name, walk_speed=192, **kwargs):
+        super().__init__(**kwargs)
+
+        self.pos = Vector()
+        self.velocity = Vector()
+        self.walk_speed = walk_speed
+
+        self.sprite_name = sprite_name
+        self.sprite = self.bundle.spritesets[sprite_name].instantiate()
+        #self.displayable = renpy.display.layout.Crop(self.sprite.pose.frames[0], self.sprite.spriteset.image)
+        #self.displayable.xpos = 100
+        #self.displayable.update()
+        if self.sprite.shape:
+            self.shape = self.sprite.shape.clone()
+            self.shape.move_to(self.pos)
+
+            # Automatically determine our interact range: our radius, doubled
+            x0, y0, x1, y1 = self.shape.bbox()
+            radius = ((x1 - x0) / 2 + (y1 - y0) / 2) / 2
+            self.interact_range = radius * 2.0
+            self.interact_radius = radius * 0.375
+
+    def decide_walk(self, x, y):
+        self.decision_walk = Vector(x, y)
+        self.velocity = self.decision_walk * self.walk_speed
+
+    def decide_interact(self):
+        self.decision_interact = True
+
+    def update(self, dt):
+        super().update(dt)
+
+        self.nudge(self.velocity * dt, pushers=False)
+
+        if abs(self.decision_walk.x) > abs(self.decision_walk.y):  # or not walk.use_2d_movement then
+            if self.decision_walk.x < 0:
+                self.set_facing('left')
+            elif self.decision_walk.x > 0:
+                self.set_facing('right')
+        else:
+            if self.decision_walk.y < 0:
+                self.set_facing('up')
+            elif self.decision_walk.y > 0:
+                self.set_facing('down')
+
+        if self.decision_interact and renpy.context_nesting_level() == 0:  # XXX blehh, unsure why necessary
+            def ray_filter(actor):
+                if actor is self:
+                    return True
+
+                return False
+            ray = BoxShape(self.pos.x - self.interact_radius, self.pos.y - self.interact_radius, self.interact_radius * 2, self.interact_radius * 2)
+            successful, hits = self.map_.collider.sweep(ray, self.FACING_TO_VECTOR[self.facing] * self.interact_range, ray_filter)
+            if hits:
+                target = hits[-1].their_owner
+                if hasattr(type(target), 'on_interact'):
+                    target.on_interact(self)
+
+        self.decision_walk.set(0, 0)
+        self.decision_interact = False
+
+        self.update_pose()
+
+    def update_pose(self):
+        if not self.sprite:
+            return
+
+        self.sprite.set_pose(self.determine_pose())
+
+    def determine_pose(self):
+        if not self.velocity.is_zero():
+            return 'walk'
+
+        return 'stand'
+
+    def to_renpy(self):
+        return self.sprite.get_displayable()
+
+    def get_displayable(self):
+        return self.sprite.get_displayable(), int(self.pos.x + 0.5), int(self.pos.y + 0.5)
+
+
+class CherryKissesDecoration(Actor):
+    def __init__(self, *, quip, portrait, full_sprite_name, x, y, anchor, **kwargs):
+        super().__init__(**kwargs)
+
+        self.quip = quip
+        self.portrait = portrait
+
+        self.pos = Vector(x, y)
+        #self.displayable = renpy.display.layout.Crop((*tileset.get_tile_position(tile_id), tileset.tile_width, tileset.tile_height), tileset.image)
+
+        sprite_name, _, pose_name = full_sprite_name.partition('/')
+        self.sprite = self.bundle.spritesets[sprite_name].instantiate(pose_name)
+        if self.sprite.shape:
+            self.shape = self.sprite.shape.clone()
+            self.shape.move_to(self.pos)
+
+    def on_interact(self, player):
+        renpy.call_in_new_context('zygarde_call', self.map_, 'show_generic_quip', self.quip, self.portrait, _clear_layers=False)
+
+    def get_displayable(self):
+        return self.sprite.get_displayable(), self.pos.x, self.pos.y
+
+
+class RenpyTrigger(Actor):
+    def __init__(self, *, pos, sprite_name, label, facing='down', **kwargs):
+        super().__init__(**kwargs)
+
+        self.pos = pos
+        self.label = label
+
+        self.sprite = self.bundle.spritesets[sprite_name].instantiate()
+        self.set_facing(facing)
+        if self.sprite.shape:
+            self.shape = self.sprite.shape.clone()
+            self.shape.move_to(self.pos)
+
+    def on_interact(self, player):
+        renpy.call_in_new_context('zygarde_call', self.map_, self.label, _clear_layers=False)
+
+    def get_displayable(self):
+        return self.sprite.get_displayable(), self.pos.x, self.pos.y
+
+
+class Game:
+    renderer = None
+    actors = ()
+    camera = Vector()
+
+    debug_draw_shapes = True
+
+    freeze = False
+
+    def __init__(self, *,
+                initial_map=None, root=None, bundle=None,
+                player=None, player_sprite_name=None, player_speed=192,
+            ):
+        if bundle is not None:
+            self.bundle = bundle
+        elif player is not None:
+            self.bundle = player.bundle
+        elif root is not None:
+            self.bundle = TiledBundle(root)
+
+        if player is not None:
+            self.player = player
+        else:
+            self.player = Player(sprite_name=player_sprite_name, walk_speed=player_speed, bundle=self.bundle)
+
+        self.collider = Collider(128)
+        if initial_map:
+            self.change_map(initial_map)
+
+    def add_actor(self, actor):
+        self.actors.append(actor)
+        actor.on_enter(self)
+
+    def change_map(self, new_map):
+        if isinstance(new_map, str):
+            new_map = self.bundle.load(new_map)
+
+        self.actors = []
+        self.current_map = new_map
+        self.player.move_to(new_map.player_start)
+        self.add_actor(self.player)
+
+        map_margin = 32
+        self.add_actor(MapEdge(BoxShape(0, -map_margin, new_map.width, map_margin)))  # top
+        self.add_actor(MapEdge(BoxShape(0, new_map.height, new_map.width, map_margin)))  # bottom
+        self.add_actor(MapEdge(BoxShape(-map_margin, 0, map_margin, new_map.height)))  # left
+        self.add_actor(MapEdge(BoxShape(new_map.width, 0, map_margin, new_map.height)))  # left
+
+        # Extract actors from the map
+        for layer in new_map.layers:
+            if layer.type == 'imagelayer':
+                self.add_actor(ParallaxImage.from_layer(layer))
+            elif layer.type == 'tilelayer':
+                self.add_actor(TileLayerActor(layer))
+        for template in new_map.actor_templates:
+            obj = template['object']
+            if template['kind'] == 'generic decor':
+                # XXX from cherry kisses
+                self.add_actor(CherryKissesDecoration(
+                    full_sprite_name=obj.prop('sprite name'),
+                    x=template['position'].x,
+                    y=template['position'].y,
+                    anchor=obj.anchor,
+                    quip=obj.prop('quip'),
+                    portrait=obj.prop('quip pose', 'default').replace(' ', '_'),
+                    bundle=self.bundle,
+                ))
+            elif template['kind'] == 'renpy label':
+                self.add_actor(RenpyTrigger(
+                    sprite_name=obj.prop('sprite name').partition('/')[0],
+                    pos=template['position'],
+                    label=obj.prop('label'),
+                    facing=obj.prop('facing'),
+                    bundle=self.bundle,
+                ))
+
+    def update(self, dt):
+        if self.freeze:
+            return
+
+        for actor in self.actors:
+            actor.update(dt)
+
+    # Rendering
+    # XXX rather renpy-specific, but, whatever?
+
+    def set_renderer(self, renderer):
+        self.renderer = renderer
+
+        self.renderer.style.xsize = self.current_map.width
+        self.renderer.style.ysize = self.current_map.height
+
+        self.actor_to_displayable = {}
+        self.displayable_to_actor = {}
+        for actor in self.actors:
+            disp = actor.to_renpy()
+            if not disp:
+                continue
+            self.actor_to_displayable[actor] = disp
+            self.displayable_to_actor[disp] = actor
+            #self.renderer.add(disp)
+
+    def update_camera(self, width, height):
+        mx = width * 0.25
+        my = width * 0.25
+        self.camera.x = max(self.player.pos.x + mx - width,  min(self.player.pos.x - mx, self.camera.x))
+        self.camera.y = max(self.player.pos.y + my - height, min(self.player.pos.y - my, self.camera.y))
+        # Cap to map edges
+        self.camera.x = max(0, min(self.current_map.width - width, self.camera.x))
+        self.camera.y = max(0, min(self.current_map.height - height, self.camera.y))
+        #self.renderer.children.sort(key=lambda d: self.displayable_to_actor[d].z)
+        #print([id(c) for c in self.renderer.children])
+
+    def get_displayables(self):
+        tups = []
+        for actor in sorted(self.actors, key=lambda actor: actor.z):
+            ret = actor.get_displayable()
+            if ret is not None:
+                tups.append((actor, *ret))
+        tups.sort(key=lambda tup: (tup[0].z, tup[0].pos.y))
+        for actor, d, x, y in tups:
+            yield d, x, y
+
+        # FIXME this is mad slow and i think it's bc it breaks caching by creating new things every frame?
+        if self.debug_draw_shapes:
+            for shape, owner in self.collider.shapes.items():
+                if isinstance(shape, BoxShape):
+                    yield renpy.store.Fixed(renpy.store.Solid('#0003'), xsize=absolute(shape.width), ysize=absolute(shape.height)), shape.x0, shape.y0
+                if hasattr(owner, 'pos'):
+                    yield renpy.store.Solid('#f00', xsize=2, ysize=2), owner.pos.x - 1, owner.pos.y - 1
+        #for actor in sorted(self.actors, key=lambda actor: actor.z):
+        #    ret = actor.get_displayable()
+        #    if ret is not None:
+        #        yield ret
