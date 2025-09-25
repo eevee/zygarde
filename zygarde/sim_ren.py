@@ -276,7 +276,11 @@ class Player(Actor):
 
                 return False
             ray = BoxShape(self.pos.x - self.interact_radius, self.pos.y - self.interact_radius, self.interact_radius * 2, self.interact_radius * 2)
-            successful, hits = self.map_.collider.sweep(ray, self.FACING_TO_VECTOR[self.facing] * self.interact_range, ray_filter)
+            if self.decision_walk.x * self.decision_walk.y > 0.1:
+                ray_direction = self.decision_walk.normalized()
+            else:
+                ray_direction = self.FACING_TO_VECTOR[self.facing]
+            successful, hits = self.map_.collider.sweep(ray, ray_direction * self.interact_range, ray_filter)
             if hits:
                 target = hits[-1].their_owner
                 if hasattr(type(target), 'on_interact'):

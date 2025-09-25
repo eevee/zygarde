@@ -103,19 +103,19 @@ function vector.dist2(a, b)
 	local dy = a.y - b.y
 	return (dx * dx + dy * dy)
 end
+"""
 
-function vector:normalizeInplace()
-	local l = self:len()
-	if l > 0 then
-		self.x, self.y = self.x / l, self.y / l
-	end
-	return self
-end
+    def normalize(self):
+        length = self.length()
+        if length > 0:
+            self.x, self.y = self.x / length, self.y / length
 
-function vector:normalized()
-	return self:clone():normalizeInplace()
-end
+    def normalized(self):
+        ret = self.clone()
+        ret.normalize()
+        return ret
 
+    """
 function vector:rotateInplace(phi)
 	local c, s = cos(phi), sin(phi)
 	self.x, self.y = c * self.x - s * self.y, s * self.x + c * self.y
