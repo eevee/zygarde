@@ -65,6 +65,7 @@ class SpriteSet:
             durations=durations,
             shape=shape,
             anchor=anchor,
+            mirrored=mirrored,
             #source_tile = source_tile,
         )
 
@@ -84,27 +85,20 @@ class SpriteSet:
                 mirrored_data = FacedPose(
                     name=name,
                     facing='right' if facing == 'left' else 'left',
-                    # FIXME
-                    #animation = anim:clone():flipH(),
                     frames=frames,
                     durations=durations,
                     shape=mirrored_shape,
                     anchor=Vector(sprite_width - anchor.x, anchor.y),
-                    mirrored=mirrored,
+                    mirrored=not mirrored,
+                    explicit=False,
                     #source_tile = source_tile,
                 )
 
-                # Handle mirroredness
-                if mirrored:
+                # Handle asymmetry
+                if facing == 'left':
                     left_data, right_data = normal_data, mirrored_data
                 else:
                     left_data, right_data = mirrored_data, normal_data
-
-                # Handle asymmetry
-                if facing == 'left':
-                    right_data.explicit = False
-                else:
-                    left_data.explicit = False
 
             # Assign the pose facings
             if 'left' not in pose_facings or not pose_facings['left'].explicit:
@@ -293,9 +287,7 @@ class Sprite:
 
 
 class FacedPose:
-    explicit = True
-
-    def __init__(self, name, facing, *, frames, durations, shape, anchor, mirrored=False):
+    def __init__(self, name, facing, *, frames, durations, shape, anchor, mirrored=False, explicit=True):
         self.name = name
         self.facing = facing
         self.frames = frames
@@ -303,3 +295,4 @@ class FacedPose:
         self.shape = shape
         self.anchor = anchor
         self.mirrored = mirrored
+        self.explicit = explicit
