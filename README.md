@@ -11,6 +11,10 @@ You will need:
 
 If you haven't yet, create a new Ren'Py project however you like.
 
+### Install zygarde
+
+Copy the `zygarde` directory and its contents into your `game/libs/` directory.  (Everything else is documentation and examples, which you don't need.)
+
 ### Create a player
 
 Make a `game/tiled/` directory in your Ren'Py project to store the sprites and maps in.  (You can call it whatever you want, and organize it however you want.)
