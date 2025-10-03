@@ -239,64 +239,29 @@ class Map:
                     continue
 
                 ty, tx = divmod(t, width)
-                anchor = tile.anchor or Vector.zero
-                self.actor_templates.append(dict(
-                    id=None,
-                    key=None,
-                    type=tile.type,
-                    position=anchor + Vector(
-                        tx * self.tilewidth,
-                        (ty + 1) * self.tileheight - tile.tileset.tileheight),
-                    properties=tile.tileset.tileprops[tile.id] or {},
-                    layer=layer,
-                    tile=tile,
-                    mirror=None,
-                ))
+                # FIXME respect map's tile alignment
+                position = Vector(
+                    tx * self.tilewidth,
+                    (ty + 1) * self.tileheight - tile.tileset.tileheight)
+                if tile.anchor:
+                    position += tile.anchor
+                self.actor_templates.append(
+                        ActorTemplate.from_tile(tile, position, layer))
 
                 layer.tilegrid[t] = None
         elif layer.type == 'objectgroup':
-            # FIXME we don't actually need to store the actor templates here; they're only used when
-            # initializing a map and we could get them lazily
             for obj in layer.objects:
-                if obj.form == 'tile':
-                    # This is a "tile" object
-                    if obj.kind:
-                        # FIXME this is not a clone for old maps
-                        self.actor_templates.append(dict(
-                            id=obj.object_id,
-                            key=obj.name,
-                            kind=obj.kind,
-                            position=obj.anchor + Vector(obj.x, obj.y),
-                            #properties=props,
-                            layer=layer,
-                            tile=obj.tile,
-                            object=obj,
-                            mirror=obj.mirror or False,
-                        ))
-                    else:
-                        warnings.warn(
-                            f"Found a tile object with no actor?  {obj.tile!r} in {self.path}, layer {layer.name!r}, at ({obj.x}, {obj.y})")
-                elif obj.kind == 'player start':
+                if obj.kind == 'player start':
                     self.player_start = Vector(obj.x, obj.y)
                 elif obj.kind == 'spot':
-                    point = Vector(obj.x, obj.y)
-                    self.named_spots[obj.name] = point
-                elif obj.kind == 'music zone':
-                    for shape in parse_tiled_shape(obj):
-                        self.music_zones[shape] = self.bundle.load(obj.prop('music'))
-                elif obj.kind != '' and obj.kind != 'collision':
-                    self.actor_templates.append(dict(
-                        id=obj.object_id,
-                        key=obj.name,
-                        kind=obj.kind,
-                        position=Vector(obj.x, obj.y),
-                        #properties=extract_properties(obj, self.path),
-                        #shapes=parse_tiled_shape(obj),
-                        layer=layer,
-                        tile=None,
-                        object=obj,
-                        mirror=None,
-                    ))
+                    self.named_spots[obj.name] = Vector(obj.x, obj.y)
+                else:
+                    if obj.form == 'tile' and not obj.kind:
+                        warnings.warn(
+                            f"Found a tile object with no actor?  {obj.tile!r} in {self.path}, layer {layer.name!r}, at ({obj.x}, {obj.y})")
+                        continue
+
+                    self.actor_templates.append(ActorTemplate.from_object(obj, layer))
 
     def resolve_gid(self, gid):
         if gid == 0:
@@ -308,6 +273,66 @@ class Map:
 
     def prop(self, key, default):
         return self.properties.get(key, default)
+
+
+class ActorTemplate:
+    def __init__(self, object_id, key, kind, position, mirror, layer, object, tile):
+        self.object_id = object_id
+        self.key = key
+        self.kind = kind
+        self.position = position
+        self.mirror = mirror
+
+        self.layer = layer
+        self.object = object
+        self.tile = tile
+
+    @classmethod
+    def from_object(cls, obj, layer):
+        position = Vector(obj.x, obj.y)
+        if obj.form == 'tile' and obj.tile.anchor:
+            position += obj.tile.anchor
+
+        return cls(
+            object_id=obj.object_id,
+            key=obj.name,
+            kind=obj.kind,
+            position=position,
+            mirror=None,
+            layer=layer,
+            object=obj,
+            tile=obj.tile,
+        )
+
+    @classmethod
+    def from_tile(cls, tile, position, layer):
+        return cls(
+            object_id=None,
+            key=None,
+            kind=tile.kind,
+            position=position,
+            mirror=None,
+            layer=layer,
+            object=None,
+            tile=tile,
+        )
+
+    @property
+    def collision_shapes(self):
+        if self.object:
+            return self.object.shapes
+        elif self.tile:
+            return self.tile.collision_shapes
+        else:
+            return ()
+
+    def prop(self, key, default=None):
+        if self.object:
+            return self.object.prop(key, default)
+        elif self.tile:
+            return self.tile.prop(key, default)
+        else:
+            return default
 
 
 class Layer:
@@ -400,6 +425,10 @@ class Layer:
 
 
 class MapObject:
+    tile = None
+    mirror = False
+    shapes = ()
+
     def __init__(self, name, form):
         self.name = name
         self.form = form
@@ -457,8 +486,6 @@ class MapObject:
             if tile:
                 return tile.prop(key, default)
         return default
-
-
 
 
 class Tileset:
@@ -608,5 +635,3 @@ class Tile:
 
     def prop(self, key, default=None):
         return self.properties.get(key, default)
-
-

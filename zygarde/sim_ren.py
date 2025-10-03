@@ -4,6 +4,7 @@
 init -100 python in zygarde:
 """
 import math
+import warnings
 import weakref
 
 
@@ -148,7 +149,7 @@ class Actor:
         return total_movement, all_hits
 
 
-class MapEdge(Actor):
+class AnonymousCollision(Actor):
     def __init__(self, shape, **kwargs):
         super().__init__(**kwargs)
         self.shape = shape
@@ -397,10 +398,10 @@ class Game:
         self.add_actor(self.player)
 
         map_margin = 32
-        self.add_actor(MapEdge(BoxShape(0, -map_margin, new_map.width, map_margin)))  # top
-        self.add_actor(MapEdge(BoxShape(0, new_map.height, new_map.width, map_margin)))  # bottom
-        self.add_actor(MapEdge(BoxShape(-map_margin, 0, map_margin, new_map.height)))  # left
-        self.add_actor(MapEdge(BoxShape(new_map.width, 0, map_margin, new_map.height)))  # left
+        self.add_actor(AnonymousCollision(BoxShape(0, -map_margin, new_map.width, map_margin)))  # top
+        self.add_actor(AnonymousCollision(BoxShape(0, new_map.height, new_map.width, map_margin)))  # bottom
+        self.add_actor(AnonymousCollision(BoxShape(-map_margin, 0, map_margin, new_map.height)))  # left
+        self.add_actor(AnonymousCollision(BoxShape(new_map.width, 0, map_margin, new_map.height)))  # left
 
         # Extract actors from the map
         for layer in new_map.layers:
@@ -409,26 +410,32 @@ class Game:
             elif layer.type == 'tilelayer':
                 self.add_actor(TileLayerActor(layer))
         for template in new_map.actor_templates:
-            obj = template['object']
-            if template['kind'] == 'generic decor':
+            if template.kind == 'generic decor':
                 # XXX from cherry kisses
                 self.add_actor(CherryKissesDecoration(
-                    full_sprite_name=obj.prop('sprite name'),
-                    x=template['position'].x,
-                    y=template['position'].y,
-                    anchor=obj.anchor,
-                    quip=obj.prop('quip'),
-                    portrait=obj.prop('quip pose', 'default').replace(' ', '_'),
+                    full_sprite_name=template.prop('sprite name'),
+                    x=template.position.x,
+                    y=template.position.y,
+                    anchor=template.tile.anchor,
+                    quip=template.prop('quip'),
+                    portrait=template.prop('quip pose', 'default').replace(' ', '_'),
                     bundle=self.bundle,
                 ))
-            elif template['kind'] == 'renpy label':
+            elif template.kind == 'renpy label':
                 self.add_actor(RenpyTrigger(
-                    sprite_name=obj.prop('sprite name').partition('/')[0],
-                    pos=template['position'],
-                    label=obj.prop('label'),
-                    facing=obj.prop('facing'),
+                    sprite_name=template.prop('sprite name').partition('/')[0],
+                    pos=template.position,
+                    label=template.prop('label'),
+                    facing=template.prop('facing'),
                     bundle=self.bundle,
                 ))
+            elif template.kind == 'collision' or template.kind is None:
+                self.add_actor(AnonymousCollision(
+                    shape=template.collision_shapes[0],
+                ))
+            else:
+                warnings.warn(
+                    f"Found an object with an unrecognized actor type {template.kind!r} in {new_map.path}, layer {template.layer.name!r}, at {template.position}")
 
     def update(self, dt):
         if self.freeze:
