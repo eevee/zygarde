@@ -3,6 +3,7 @@
 """renpy
 init -100 python in zygarde:
 """
+import math
 import weakref
 
 
@@ -13,13 +14,6 @@ class Actor:
     facing = 'right'
 
     never_slide = False
-
-    FACING_TO_VECTOR = dict(
-        up=Vector(0, -1),
-        down=Vector(0, 1),
-        left=Vector(-1, 0),
-        right=Vector(1, 0),
-    )
 
     def __init__(self, *, bundle=None):
         self.bundle = bundle
@@ -248,7 +242,6 @@ class Player(Actor):
 
     def decide_walk(self, x, y):
         self.decision_walk = Vector(x, y)
-        self.velocity = self.decision_walk * self.walk_speed
 
     def decide_interact(self):
         self.decision_interact = True
@@ -256,18 +249,26 @@ class Player(Actor):
     def update(self, dt):
         super().update(dt)
 
+        self.velocity = self.decision_walk * self.walk_speed
         self.nudge(self.velocity * dt, pushers=False)
 
-        if abs(self.decision_walk.x) > abs(self.decision_walk.y):  # or not walk.use_2d_movement then
-            if self.decision_walk.x < 0:
-                self.set_facing('left')
-            elif self.decision_walk.x > 0:
-                self.set_facing('right')
-        else:
-            if self.decision_walk.y < 0:
-                self.set_facing('up')
-            elif self.decision_walk.y > 0:
-                self.set_facing('down')
+        is_walking = self.decision_walk.length_sq() > 0.01
+        if is_walking:
+            angle = (self.decision_walk.angle() / math.tau)
+            f = int((angle * len(FACINGS) + 0.5) % len(FACINGS))
+            self.set_facing(FACINGS[f])
+
+
+        #if abs(self.decision_walk.x) > abs(self.decision_walk.y):  # or not walk.use_2d_movement then
+        #    if self.decision_walk.x < 0:
+        #        self.set_facing('left')
+        #    elif self.decision_walk.x > 0:
+        #        self.set_facing('right')
+        #else:
+        #    if self.decision_walk.y < 0:
+        #        self.set_facing('up')
+        #    elif self.decision_walk.y > 0:
+        #        self.set_facing('down')
 
         if self.decision_interact and renpy.context_nesting_level() == 0:  # XXX blehh, unsure why necessary
             def ray_filter(actor):
@@ -276,10 +277,10 @@ class Player(Actor):
 
                 return False
             ray = BoxShape(self.pos.x - self.interact_radius, self.pos.y - self.interact_radius, self.interact_radius * 2, self.interact_radius * 2)
-            if self.decision_walk.x * self.decision_walk.y > 0.1:
+            if is_walking:
                 ray_direction = self.decision_walk.normalized()
             else:
-                ray_direction = self.FACING_TO_VECTOR[self.facing]
+                ray_direction = FACING_TO_VECTOR[self.facing]
             successful, hits = self.map_.collider.sweep(ray, ray_direction * self.interact_range, ray_filter)
             if hits:
                 target = hits[-1].their_owner

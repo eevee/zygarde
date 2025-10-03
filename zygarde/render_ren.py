@@ -22,6 +22,8 @@ class Renderer(renpy.Displayable):
         sim.set_renderer(self)  # XXX ehh
 
     def render(self, width, height, st, at):
+        self.sim.player.decide_walk(
+            self.move_left + self.move_right, self.move_up + self.move_down)
         # TODO probably update from a time event?
         if self.last_st is None:
             self.sim.update(0)
@@ -62,8 +64,6 @@ class Renderer(renpy.Displayable):
             elif ev.key == pygame.K_DOWN:
                 self.move_down = 0
         #print(ev, self.move_left, self.move_right, self.move_up, self.move_down)
-        self.sim.player.decide_walk(
-            self.move_left + self.move_right, self.move_up + self.move_down)
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE:
             self.sim.player.decide_interact()
         return None

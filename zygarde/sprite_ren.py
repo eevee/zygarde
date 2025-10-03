@@ -4,6 +4,21 @@
 init -100 python in zygarde:
 """
 
+
+# In clockwise order, starting from right, which matches the sweep atan2 makes
+FACING_TO_VECTOR = dict(
+    right=Vector(1, 0),
+    down_right=Vector(1, 1).normalize(),
+    down=Vector(0, 1),
+    down_left=Vector(-1, 1).normalize(),
+    left=Vector(-1, 0),
+    up_left=Vector(-1, -1).normalize(),
+    up=Vector(0, -1),
+    up_right=Vector(1, -1).normalize(),
+)
+FACINGS = list(FACING_TO_VECTOR)
+
+
 class SpriteSet:
     """Contains a number of 'poses', each of which is an animation.  Can switch between them and animate them."""
 
@@ -72,6 +87,7 @@ class SpriteSet:
         if facing == 'up' or facing == 'down':
             pose_facings[facing] = normal_data
         else:  # left or right
+            # FIXME doesn't actually handle diagonal sprites correctly
             # FIXME this assumes the frames are all the same size; either avoid
             # requiring that (which may be impossible) or explicitly enforce it
             if symmetrical:
@@ -161,8 +177,32 @@ class Sprite:
         # If we still have a pending callback, run it now
         self.run_loop_callback(True)
 
-        self.pose = self.spriteset.poses[pose_name][self.facing]
+        # Pick the closest available facing
+        poseset = self.spriteset.poses[pose_name]
+        if self.facing in poseset:
+            self.actual_facing = self.facing
+        else:
+            nf = len(FACINGS)
+            f = FACINGS.index(self.facing)
+            current = FACINGS.index(self.actual_facing)
+            current_opposite = (current + nf // 2) % nf
+            for df in range(1, nf // 2 + 1):
+                f1 = (f - df) % nf
+                f2 = (f + df) % nf
+                if f2 == current or (f2 == current_opposite and f1 != current):
+                    f1, f2 = f2, f1
+                if FACINGS[f1] in poseset:
+                    self.actual_facing = FACINGS[f1]
+                    break
+                elif FACINGS[f2] in poseset:
+                    self.actual_facing = FACINGS[f2]
+                    break
+            else:
+                self.actual_facing = self.facing
+
+        self.pose = poseset[self.actual_facing]
         self.pose_name = pose_name
+
         # TODO we could avoid cloning so much if we just kept the timer on ourselves?
         #self.anim = data.animation:clone()
         #self.anim.onLoop = function(anim, loops)

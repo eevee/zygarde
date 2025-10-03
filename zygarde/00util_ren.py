@@ -4,6 +4,7 @@
 init -100 python in zygarde:
 """
 
+import math
 import numbers
 
 class Vector(python_object):
@@ -80,11 +81,20 @@ class Vector(python_object):
     def length(self):
         return (self.x * self.x + self.y * self.y) ** 0.5
 
+    def angle(self):
+        return math.atan2(self.y, self.x)
+
     def perpendicular(self):
         return type(self)(-self.y, self.x)
 
-
     """
+function vector:angleTo(other)
+	if other then
+		return atan2(self.y, self.x) - atan2(other.y, other.x)
+	end
+	return atan2(self.y, self.x)
+end
+
 function vector.permul(a,b)
 	--assert(isvector(a) and isvector(b), "permul: wrong argument types (<vector> expected)")
 	return new(a.x*b.x, a.y*b.y)
@@ -109,11 +119,10 @@ end
         length = self.length()
         if length > 0:
             self.x, self.y = self.x / length, self.y / length
+        return self
 
     def normalized(self):
-        ret = self.clone()
-        ret.normalize()
-        return ret
+        return self.clone().normalize()
 
     """
 function vector:rotateInplace(phi)
@@ -148,13 +157,6 @@ function vector:trimInplace(maxLen)
 	s = (s > 1 and 1) or math.sqrt(s)
 	self.x, self.y = self.x * s, self.y * s
 	return self
-end
-
-function vector:angleTo(other)
-	if other then
-		return atan2(self.y, self.x) - atan2(other.y, other.x)
-	end
-	return atan2(self.y, self.x)
 end
 
 function vector:trimmed(maxLen)
