@@ -67,10 +67,19 @@ In your Ren'Py script, _before_ the script starts, do this:
 
 Set these values as appropriate.
 
-Then, somewhere in your script, when you want to show the game:
+Then, somewhere in your script, when you want to _show_ the game (likely in the background, early
+on):
 
-    $ zygame.change_map('maps/moon.tmj')
-    call screen zygarde_map(zygame)
+    $ zygame.change_map('manilla.tmj')
+    show expression zygarde.Renderer(zygame):
+        nearest True
+        xsize 1.0
+        ysize 1.0
+        zoom 1
+
+And when you want the player to be able to _control_ the game:
+
+    call zygarde_advance(zygame)
 
 And that's pretty much it?
 
