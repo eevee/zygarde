@@ -63,7 +63,9 @@ Save the map to your Tiled directory.  Again, **save it as JSON!**  The file ext
 
 In your Ren'Py script, _before_ the script starts, do this:
 
-    define zygame = zygarde.Game(root='tiled/', player_sprite_name='player', player_speed=96)
+    default zygame = zygarde.Game(root='tiled/', player_sprite_name='player', player_speed=96)
+
+(**DO NOT** use `define`!  Only use `define` for constant values.)
 
 Set these values as appropriate.
 

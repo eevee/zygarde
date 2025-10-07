@@ -612,7 +612,7 @@ class Shape:
     @property
     def blockmap(self):
         if self._blockmap:
-            return self._blockmap()
+            return self._blockmap  #weakref: ()
         else:
             return None
 
@@ -620,7 +620,8 @@ class Shape:
     def remember_blockmap(self, blockmap):
         if self.blockmap:
             self.blockmap.remove(self)
-        self._blockmap = weakref.ref(blockmap)
+        #self._blockmap = weakref.ref(blockmap)
+        self._blockmap = blockmap
 
     # Forget that I'm part of the given Blockmap.
     # XXX goofy-ass api
@@ -1042,7 +1043,8 @@ class Blockmap:
         else:
             self.margin = margin
         self.blocks = {}
-        self.bboxes = weakref.WeakKeyDictionary()
+        #self.bboxes = weakref.WeakKeyDictionary()
+        self.bboxes = {}
         self.min_x = math.inf
         self.max_x = -math.inf
         self.min_y = math.inf
@@ -1059,7 +1061,8 @@ class Blockmap:
         if key in self.blocks:
             return self.blocks[key]
         else:
-            block = weakref.WeakSet()
+            #block = weakref.WeakSet()
+            block = set()
             self.blocks[key] = block
             return block
 
@@ -1211,7 +1214,8 @@ class Blockmap:
 class Collider:
     def __init__(self, blocksize):
         # Weak map of shapes to their "owners", where "owner" can mean anything
-        self.shapes = weakref.WeakValueDictionary()
+        #self.shapes = weakref.WeakValueDictionary()
+        self.shapes = dict()
         self.blockmap = Blockmap(blocksize)
 
     def add(self, shape, owner=None):
