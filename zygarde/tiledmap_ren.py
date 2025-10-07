@@ -195,7 +195,8 @@ class Map:
             # FIXME should store the parent/child relationships too
             # FIXME recurse indefinitely
             if layerdef['type'] == 'group':
-                if layerdef.get('class', None):
+                kind = layerdef.get('class') or None
+                if kind is not None:
                     # Composite actor, made out of multiple tiles, represented as one or more tile
                     # layers (and an optional extra collision layer).  Currently doesn't have any
                     # behavior, and really is just kind of a big hack for making the y-sorting of large
@@ -262,6 +263,9 @@ class Map:
                         continue
 
                     self.actor_templates.append(ActorTemplate.from_object(obj, layer))
+        elif layer.type == 'group' and layer.kind:
+            # Group layer that's not a submap; presumably it wants to be an actor
+            self.actor_templates.append(ActorTemplate.from_layer(layer))
 
     def resolve_gid(self, gid):
         if gid == 0:
@@ -317,6 +321,21 @@ class ActorTemplate:
             tile=tile,
         )
 
+    @classmethod
+    def from_layer(cls, layer):
+        return cls(
+            # XXX layers do have IDs, but they have a separate namespace from objects so they
+            # might repeat
+            object_id=None,
+            key=None,
+            kind=layer.kind,
+            position=Vector(layer.x, layer.y),
+            mirror=None,
+            layer=layer,
+            object=None,
+            tile=None,
+        )
+
     @property
     def collision_shapes(self):
         if self.object:
@@ -331,13 +350,15 @@ class ActorTemplate:
             return self.object.prop(key, default)
         elif self.tile:
             return self.tile.prop(key, default)
+        elif self.layer:
+            return self.layer.prop(key, default)
         else:
             return default
 
 
 class Layer:
-    offsetx = 0
-    offsety = 0
+    x = 0
+    y = 0
 
     def __init__(self, name, parent_map):
         self.name = name
@@ -351,11 +372,11 @@ class Layer:
     @classmethod
     def parse_json(cls, data, parent_map):
         self = cls(data['name'], parent_map)  #, data['width'], data['height'])
-        self.kind = data['type'] or None
+        self.kind = data.get('class') or None
 
         # XXX i only support these for images atm, but i /think/ they work for tiles as well...?
-        self.offsetx = data.get('offsetx', 0)
-        self.offsety = data.get('offsety', 0)
+        self.x = data.get('x', 0)
+        self.y = data.get('y', 0)
 
         self.type = data['type']
         if self.type == 'tilelayer':
