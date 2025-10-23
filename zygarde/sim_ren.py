@@ -488,9 +488,10 @@ class Game:
         if self.debug_draw_shapes:
             for shape, owner in self.collider.shapes.items():
                 if isinstance(shape, BoxShape):
-                    yield renpy.store.Fixed(renpy.store.Solid('#0003'), xsize=absolute(shape.width), ysize=absolute(shape.height)), shape.x0, shape.y0
-                if hasattr(owner, 'pos'):
-                    yield renpy.store.Solid('#f00', xsize=2, ysize=2), owner.pos.x - 1, owner.pos.y - 1
+                    yield renpy.store.Fixed(renpy.store.Solid('#f006'), xsize=absolute(shape.width), ysize=absolute(shape.height)), shape.x0, shape.y0
+            for actor in self.actors:
+                if hasattr(actor, 'pos'):
+                    yield renpy.store.Solid('#f00', xsize=2, ysize=2), actor.pos.x - 1, actor.pos.y - 1
         #for actor in sorted(self.actors, key=lambda actor: actor.z):
         #    ret = actor.get_displayable()
         #    if ret is not None:
