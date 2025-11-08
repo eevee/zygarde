@@ -12,6 +12,7 @@ class Actor:
     z = 0
     sprite = None
     shape = None
+    owner_map = None
     facing = 'right'
 
     never_slide = False
@@ -19,10 +20,43 @@ class Actor:
     def __init__(self, *, bundle=None):
         self.bundle = bundle
 
-    def on_enter(self, map_):
-        self.map_ = map_
+    # Pickle: Forget the map we're on, if any, since it's a weakref.
+    # The map will attach us again once we're reloaded.
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state.pop('owner_map', None)
+        return state
+
+    def attach_to_map(self, owner_map):
+        """Attach this actor to a map.  You may need to override this if, for example, your actor
+        has multiple shapes and needs to add the extra ones to the map's collider.
+
+        This method should ONLY perform bookkeeping, not any sort of game behavior like spawning
+        other actors, as it may be called after unpickling!
+        """
+        self.owner_map = weakref.proxy(owner_map)
         if self.shape:
-            self.map_.collider.add(self.shape, self)
+            self.owner_map.collider.add(self.shape, self)
+
+    def detach_from_map(self, owner_map):
+        """Detach this actor from a map.  This method should exactly reverse anything done in
+        ``attach_to_map``.
+        """
+        if self.shape:
+            self.owner_map.collider.remove(self.shape)
+        self.owner_map = None
+
+    def on_enter(self, owner_map):
+        """Called when this actor enters a map, whether by spawning or being moved here.  By
+        default, only calls ``attach_to_map``.
+        """
+        self.attach_to_map(owner_map)
+
+    def on_leave(self, owner_map):
+        """Called when this actor leaves a map, whether by moving elsewhere or being destroyed.  By
+        default, only calls ``detach_from_map``.
+        """
+        self.detach_from_map(owner_map)
 
     def set_facing(self, facing):
         self.facing = facing
@@ -60,7 +94,7 @@ class Actor:
         pushers = pushers or {}
         pushers[self] = pushers.get(self, True)
 
-        collider = self.map_.collider
+        collider = self.owner_map.collider
         shape = self.shape
         # Need to pass this to after_collisions.  Shouldn't need to clone it (as long as everyone is
         # well-behaved), since sliding returns a new vector
@@ -191,20 +225,21 @@ class TileLayerActor(Actor):
                 (tx, ty, tileset.tile_width, tileset.tile_height),
                 tileset.image, xpos=x, ypos=y))
 
-    def on_enter(self, *args, **kwargs):
-        super().on_enter(*args, **kwargs)
-
+        self.shapes = []
         for x, y, tileset, tile_id in self.map_layer.iter_tiles():
             tile = tileset.tiles.get(tile_id)
             if not tile:
                 continue
 
-            print(x, y, tileset, tile_id, tile.collision_shapes)
             for shape in tile.collision_shapes:
                 shape = shape.clone()
                 shape.move_to(Vector(x, y))
-                print(shape)
-                self.map_.collider.add(shape, self)
+                self.shapes.append(shape)
+
+    def attach_to_map(self, *args, **kwargs):
+        super().attach_to_map(*args, **kwargs)
+        for shape in self.shapes:
+            self.owner_map.collider.add(shape, self)
 
     def get_displayable(self):
         return self.displayable, 0, 0
@@ -282,7 +317,7 @@ class Player(Actor):
                 ray_direction = self.decision_walk.normalized()
             else:
                 ray_direction = FACING_TO_VECTOR[self.facing]
-            successful, hits = self.map_.collider.sweep(ray, ray_direction * self.interact_range, ray_filter)
+            successful, hits = self.owner_map.collider.sweep(ray, ray_direction * self.interact_range, ray_filter)
             if hits:
                 target = hits[-1].their_owner
                 if hasattr(type(target), 'on_interact'):
@@ -329,7 +364,7 @@ class CherryKissesDecoration(Actor):
             self.shape.move_to(self.pos)
 
     def on_interact(self, player):
-        renpy.call_in_new_context('zygarde_call', self.map_, 'show_generic_quip', self.quip, self.portrait, _clear_layers=False)
+        renpy.call_in_new_context('zygarde_call', self.owner_map, 'show_generic_quip', self.quip, self.portrait, _clear_layers=False)
 
     def get_displayable(self):
         return self.sprite.get_displayable(), self.pos.x, self.pos.y
@@ -359,6 +394,7 @@ class Game:
     renderer = None
     actors = ()
     camera = Vector()
+    blockmap_size = 128
 
     debug_draw_shapes = True
 
@@ -380,9 +416,36 @@ class Game:
         else:
             self.player = Player(sprite_name=player_sprite_name, walk_speed=player_speed, bundle=self.bundle)
 
-        self.collider = Collider(128)
+        self.collider = Collider(self.blockmap_size)
         if initial_map:
             self.change_map(initial_map)
+
+    # Pickle: Don't pickle the collider.  Recreate it entirely on load.
+    # XXX this won't work if there are any shapes in the collider that aren't an actor's .shape
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state.pop('collider', None)
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+
+        self.collider = Collider(self.blockmap_size)
+        for actor in self.actors:
+            actor.attach_to_map(self)
+
+    # Rollback: Don't rollback the collider, either; it's full of weak types that don't pickle well.
+    # Instead, actors update their position after rollback.
+    nosave = {
+        'collider',
+    }
+
+    def _clean(self):
+        return self.__getstate__()
+
+    def _rollback(self, compressed):
+        self.__dict__.clear()
+        self.__setstate__(compressed)
 
     def add_actor(self, actor):
         self.actors.append(actor)
@@ -492,7 +555,3 @@ class Game:
             for actor in self.actors:
                 if hasattr(actor, 'pos'):
                     yield renpy.store.Solid('#f00', xsize=2, ysize=2), actor.pos.x - 1, actor.pos.y - 1
-        #for actor in sorted(self.actors, key=lambda actor: actor.z):
-        #    ret = actor.get_displayable()
-        #    if ret is not None:
-        #        yield ret

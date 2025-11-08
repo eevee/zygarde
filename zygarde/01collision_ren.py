@@ -593,6 +593,19 @@ class Shape:
     def __repr__(self):
         return "<Shape>"
 
+    # Pickle: Drop any mention of the blockmap and its thicket of weak references.
+    # This link SHOULD be restored by the map's __setstate__.
+    # XXX won't happen for unusual uses of the blockmap though...
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state.pop('_blockmap', None)
+        return state
+
+    # Rollback: Again, don't try to save the blockmap.
+    nosave = {
+        '_blockmap',
+    }
+
     # Return a copy of this shape.
     # Must be implemented in subtypes!
     def clone(self):
@@ -612,7 +625,7 @@ class Shape:
     @property
     def blockmap(self):
         if self._blockmap:
-            return self._blockmap  #weakref: ()
+            return self._blockmap()
         else:
             return None
 
@@ -620,8 +633,7 @@ class Shape:
     def remember_blockmap(self, blockmap):
         if self.blockmap:
             self.blockmap.remove(self)
-        #self._blockmap = weakref.ref(blockmap)
-        self._blockmap = blockmap
+        self._blockmap = weakref.ref(blockmap)
 
     # Forget that I'm part of the given Blockmap.
     # XXX goofy-ass api
@@ -1033,7 +1045,7 @@ class BoxShape(PolygonShape):
 ####################################################################################################
 # Blockmap
 
-class Blockmap:
+class Blockmap(python_object):
     def __init__(self, blocksize, *, margin=None):
         self.blocksize = blocksize
         if margin is None:
@@ -1041,8 +1053,7 @@ class Blockmap:
         else:
             self.margin = margin
         self.blocks = {}
-        #self.bboxes = weakref.WeakKeyDictionary()
-        self.bboxes = {}
+        self.bboxes = weakref.WeakKeyDictionary()
         self.min_x = math.inf
         self.max_x = -math.inf
         self.min_y = math.inf
@@ -1059,8 +1070,7 @@ class Blockmap:
         if key in self.blocks:
             return self.blocks[key]
         else:
-            #block = weakref.WeakSet()
-            block = set()
+            block = weakref.WeakSet()
             self.blocks[key] = block
             return block
 
@@ -1209,12 +1219,15 @@ class Blockmap:
 ####################################################################################################
 # Collider
 
-class Collider:
+class Collider(python_object):
     def __init__(self, blocksize):
         # Weak map of shapes to their "owners", where "owner" can mean anything
-        #self.shapes = weakref.WeakValueDictionary()
-        self.shapes = dict()
+        self.shapes = weakref.WeakValueDictionary()
         self.blockmap = Blockmap(blocksize)
+
+    # Pickle: Something has gone wrong if we end up in one
+    def __getstate__(self):
+        raise NotImplementedError
 
     def add(self, shape, owner=None):
         self.blockmap.add(shape)
