@@ -394,6 +394,10 @@ class Player(Actor):
         #        self.set_facing('down')
 
         if self.decision_interact and renpy.context_nesting_level() == 0:  # XXX blehh, unsure why necessary
+            # This needs to be reset BEFORE calling on_interact, because it might throw an exception
+            # that ends the interaction immediately!
+            # FIXME probably this should be done at the end of the update, by the map/game
+            self.decision_interact = False
             def ray_filter(actor):
                 if actor is self:
                     return True
@@ -411,7 +415,6 @@ class Player(Actor):
                     target.on_interact(self)
 
         self.decision_walk = Vector()
-        self.decision_interact = False
 
         self.update_pose()
 
