@@ -8,13 +8,13 @@ init -100 python in zygarde:
 # In clockwise order, starting from right, which matches the sweep atan2 makes
 FACING_TO_VECTOR = dict(
     right=Vector(1, 0),
-    down_right=Vector(1, 1).normalize(),
+    down_right=Vector(1, 1).normalized(),
     down=Vector(0, 1),
-    down_left=Vector(-1, 1).normalize(),
+    down_left=Vector(-1, 1).normalized(),
     left=Vector(-1, 0),
-    up_left=Vector(-1, -1).normalize(),
+    up_left=Vector(-1, -1).normalized(),
     up=Vector(0, -1),
-    up_right=Vector(1, -1).normalize(),
+    up_right=Vector(1, -1).normalized(),
 )
 FACINGS = list(FACING_TO_VECTOR)
 
