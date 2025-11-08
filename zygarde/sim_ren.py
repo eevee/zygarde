@@ -9,6 +9,7 @@ import weakref
 
 
 class Actor:
+    NAMED_ACTOR_TYPES = {}
     z = 0
     sprite = None
     shape = None
@@ -19,6 +20,14 @@ class Actor:
 
     def __init__(self, *, bundle=None):
         self.bundle = bundle
+
+    def __init_subclass__(cls, *, name=None):
+        if name is not None:
+            if name in Actor.NAMED_ACTOR_TYPES:
+                warnings.warn(f"Actor subclass {cls} overrides Actor subclass {Actor.NAMED_ACTOR_TYPES[name]} with the same name {name!r}")
+            Actor.NAMED_ACTOR_TYPES[name] = cls
+
+        super().__init_subclass__()
 
     # Pickle: Forget the map we're on, if any, since it's a weakref.
     # The map will attach us again once we're reloaded.
@@ -211,12 +220,14 @@ class ParallaxImage(Actor):
 
 class TileLayerActor(Actor):
     z = -1
+
     def __init__(self, map_layer, **kwargs):
         super().__init__(**kwargs)
         # XXX
         self.pos = Vector()
 
         self.map_layer = map_layer
+        self.z = self.map_layer.prop('z', self.z)
 
         self.displayable = renpy.display.layout.Fixed(xfill=True, yfill=True)
         for x, y, tileset, tile_id in self.map_layer.iter_tiles():
@@ -370,24 +381,64 @@ class CherryKissesDecoration(Actor):
         return self.sprite.get_displayable(), self.pos.x, self.pos.y
 
 
-class RenpyTrigger(Actor):
-    def __init__(self, *, pos, sprite_name, label, facing='down', **kwargs):
+class RenpyLabel(Actor, name='renpy label'):
+    def __init__(self, *, pos, sprite, shape, facing='down', label, **kwargs):
         super().__init__(**kwargs)
 
         self.pos = pos
         self.label = label
 
-        self.sprite = self.bundle.spritesets[sprite_name].instantiate()
+        self.sprite = sprite
         self.set_facing(facing)
-        if self.sprite.shape:
-            self.shape = self.sprite.shape.clone()
-            self.shape.move_to(self.pos)
+        if shape:
+            self.shape = shape.clone()
+            # FIXME augh, this is relative from a sprite but absolute from a one-off shape.
+            # probably something that should be fixed in object parsing?
+            #self.shape.move_to(self.pos)
+
+    @classmethod
+    def from_template(cls, template, bundle=None, **kwargs):
+        full_sprite_name = template.prop('sprite name')
+        if full_sprite_name and bundle:
+            sprite_name = full_sprite_name.partition('/')[0]
+            sprite = bundle.spritesets[sprite_name].instantiate()
+            shape = sprite.shape
+        else:
+            sprite = None
+            shape = None
+
+        if not shape and template.collision_shapes:
+            shape = template.collision_shapes[0]
+
+        return cls(
+            pos=template.position,
+            sprite=sprite,
+            shape=shape,
+            facing=template.prop('facing', 'down'),
+            label=template.prop('label'),
+            bundle=bundle,
+            **kwargs,
+        )
 
     def on_interact(self, player):
-        renpy.call_in_new_context('zygarde_call', self.map_, self.label, _clear_layers=False)
+        # XXX ok but how do i do a jump that advances the game?
+        # XXX how do i return from a screen??  i don't actually...  understand how that happens,
+        # even via Return()
+        renpy.checkpoint()  # XXX this doesn't seem to work; rollback doesn't stop here?
+        #renpy.call_in_new_context('zygarde_call', self.owner_map, self.label)
+        # XXX using normal 'call' causes us to drop out of the screen loop...  oh probably because
+        # of _return is nothing...
+        #renpy.call('zygarde_call', self.owner_map, self.label)
+        # XXX there's a brief black flicker after returning from this, oy
+        #
+        #renpy.store._return = self.label
+        renpy.end_interaction(self.label)
 
     def get_displayable(self):
-        return self.sprite.get_displayable(), self.pos.x, self.pos.y
+        if self.sprite:
+            return self.sprite.get_displayable(), self.pos.x, self.pos.y
+        else:
+            return None
 
 
 class Game:
@@ -484,18 +535,13 @@ class Game:
                     portrait=template.prop('quip pose', 'default').replace(' ', '_'),
                     bundle=self.bundle,
                 ))
-            elif template.kind == 'renpy label':
-                self.add_actor(RenpyTrigger(
-                    sprite_name=template.prop('sprite name').partition('/')[0],
-                    pos=template.position,
-                    label=template.prop('label'),
-                    facing=template.prop('facing'),
-                    bundle=self.bundle,
-                ))
             elif template.kind == 'collision' or template.kind is None:
                 self.add_actor(AnonymousCollision(
                     shape=template.collision_shapes[0],
                 ))
+            elif template.kind in Actor.NAMED_ACTOR_TYPES:
+                cls = Actor.NAMED_ACTOR_TYPES[template.kind]
+                self.add_actor(cls.from_template(template, bundle=self.bundle))
             else:
                 warnings.warn(
                     f"Found an object with an unrecognized actor type {template.kind!r} in {new_map.path}, layer {template.layer.name!r}, at {template.position}")
