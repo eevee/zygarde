@@ -186,3 +186,113 @@ function vector:set(x, y)
 	self.y = y or 0
 end
 """
+
+
+def is_polygon_convex(points):
+    """Determine whether a SIMPLE polygon is convex, i.e. has no dents.
+
+    Doesn't work for "polygons" where the edges cross each other, so don't do that.
+    """
+    # A simple polygon is convex iff the cross products of adjacent points (in the same order) all
+    # have the same sign
+    cross0 = points[-1] @ points[0]
+
+    for p, q in zip(points, points[1:]):
+        if (p @ q) * cross0 <= 0:
+            return False
+
+    return True
+
+
+def is_point_in_triangle(p, a, b, c):
+    # A point is inside a triangle if, for each vertex, the point and that vertex are both on the
+    # same side of the opposite edge.  Somehow, this means that.
+    # via https://blackpawn.com/texts/pointinpoly/
+    ba = b - a
+    if ((p - a) @ ba) * ((c - a) @ ba) < 0:
+        return False
+
+    cb = c - b
+    if ((p - b) @ cb) * ((a - b) @ cb) < 0:
+        return False
+
+    ac = a - c
+    if ((p - c) @ ac) * ((b - c) @ ac) < 0:
+        return False
+
+    return True
+
+
+def triangulate(points):
+    # Fairly slow (quadratic at least) but hopefully not called too often, and at least I understand
+    # it like this.
+    # This is the "ear-clipping" algorithm: find ears (vertices whose two adjacent edges form
+    # triangles that lie completely within the polygon), trim them off as a new triangle, and repeat
+    # until no ears are left.
+
+    # Trivial case: three points is a triangle
+    n = len(points)
+    if n <= 3:
+        return [tuple(points)]
+
+    # First, to find out whether individual vertices are concave or convex, we need to know the
+    # winding order.  This computes (twice) the signed area, where the sign gives the order:
+    twice_area = 0
+    for i, p in enumerate(points):
+        q = points[(i + 1) % n]
+        twice_area += (q.x - p.x) * (q.y + p.y)
+    if twice_area < 0:
+        # The polygon is counterclockwise, so simply reverse it to make it clockwise
+        points.reverse()
+
+    def is_ear(i):
+        # A vertex is an ear if its angle is < 180 and the segment between its adjacent vertices
+        # (the third side of the triangle) lies entirely within the polygon.  That sounds hard to
+        # test, but I *believe* an equivalent condition (for simple polygons) is that no other
+        # vertex of the polygon is within that triangle.
+        o = points[(i - 1) % n]
+        p = points[i]
+        q = points[(i + 1) % n]
+
+        # With a clockwise polygon, the cross product of adjacent ordered segments is negative iff
+        # the vertex in the middle is convex, so the first constraint is:
+        if (p - o) @ (q - p) >= 0:
+            return False
+
+        # The second is unfortunately quadratic: test every other point for containment, except for
+        # ourselves and our two neighbors
+        for d in range(n - 3):
+            r = points[(i + d + 2) % n]
+            if is_point_in_triangle(r, o, p, q):
+                return False
+
+        # Both conditions pass, so we're an ear!
+        return True
+
+    # Now, still in the setup stage, we can construct a parallel list of ear-ness:
+    ear_points = [is_ear(i) for i in range(n)]
+
+    # And now just continue trimming off ears until we're left with a triangle.
+    triangles = []
+    original_points = list(points)
+    while True:
+        for i in range(n):
+            if ear_points[i]:
+                triangles.append((points[(i - 1) % n], points[i], points[(i + 1) % n]))
+                points.pop(i)
+                ear_points.pop(i)
+                n -= 1
+
+                # The two neighboring vertices just had one of their edges change, so their ear-ness
+                # needs to be recalculated
+                ear_points[(i - 1) % n] = is_ear((i - 1) % n)
+                ear_points[i % n] = is_ear(i % n)  # was previously vertex i + 1
+
+                break
+        else:
+            raise ValueError(f"During ear-clipping, polygon {points} (from {original_points}) has no ears, which is geometrically impossible")
+
+        if n == 3:
+            triangles.append(tuple(points))
+            return triangles
+

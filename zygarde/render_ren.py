@@ -78,3 +78,28 @@ class Runner(renpy.Displayable):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE:
             self.sim.player.decide_interact()
         return None
+
+
+# Intended for debugging
+class PolygonDisplayable(renpy.Displayable):
+    def __init__(self, points, color='#ffffff', **properties):
+        super().__init__(**properties)
+
+        self.x0 = min(p.x for p in points)
+        self.x1 = max(p.x for p in points)
+        self.y0 = min(p.y for p in points)
+        self.y1 = max(p.y for p in points)
+        self.points = [Vector(p.x - self.x0, p.y - self.y0) for p in points]
+
+        self.outline_color = renpy.store.Color(color)
+        self.fill_color = self.outline_color.opacity(0.5)
+
+    def render(self, width, height, st, at):
+        r = renpy.Render(width, height)
+
+        canvas = r.canvas()
+        canvas.polygon(self.fill_color, self.points)
+        #for p, q in zip(self.points, self.points[1:] + self.points[:1]):
+        #    canvas.line(self.outline_color, p, q)
+
+        return r

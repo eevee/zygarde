@@ -44,7 +44,6 @@ def extract_properties(propsdef, source_path):
 
 def parse_tiled_shape(objdef):
     if polygondef := objdef.get('polygon'):
-        raise ValueError("Tiled polygons are currently not supported")
         points = []
         for i, pt in enumerate(polygondef):
             # Sometimes Tiled repeats the first point as the last point, and
@@ -54,17 +53,17 @@ def parse_tiled_shape(objdef):
             j = (i + 1) % len(polygondef)
             nextpt = polygondef[j]
             if pt['x'] != nextpt['x'] or pt['y'] != nextpt['y']:
+                # FIXME i think we need to preserve the objdef.x/y as the anchor, for some other
+                # reason...
                 points.append(Vector(pt['x'] + objdef['x'], pt['y'] + objdef['y']))
-        # XXX yeah i don't have this stuff, hmm
-        #if love.math.isConvex(points) then
-        #    return {whammo_shapes.Polygon(unpack(points))}
-        #else
-        #    local shapes = {}
-        #    for _, triangle in ipairs(love.math.triangulate(points)) do
-        #        table.insert(shapes, whammo_shapes.Polygon(unpack(triangle)))
-        #    end
-        #    return shapes
-        #end
+
+        if is_polygon_convex(points):
+            return [PolygonShape(points)]
+        else:
+            shapes = []
+            for triangle in triangulate(points):
+                shapes.append(PolygonShape(triangle))
+            return shapes
     elif objdef.get('ellipse'):
         raise ValueError("Tiled ellipses/circles are currently not supported")
         # Tiled stores these by their bounding boxes, which is super weird.

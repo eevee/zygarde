@@ -12,7 +12,7 @@ class Actor:
     NAMED_ACTOR_TYPES = {}
     z = 0
     sprite = None
-    shape = None
+    shapes = ()
     owner_map = None
     facing = 'right'
 
@@ -44,15 +44,15 @@ class Actor:
         other actors, as it may be called after unpickling!
         """
         self.owner_map = weakref.proxy(owner_map)
-        if self.shape:
-            self.owner_map.collider.add(self.shape, self)
+        for shape in self.shapes:
+            self.owner_map.collider.add(shape, self)
 
     def detach_from_map(self, owner_map):
         """Detach this actor from a map.  This method should exactly reverse anything done in
         ``attach_to_map``.
         """
-        if self.shape:
-            self.owner_map.collider.remove(self.shape)
+        for shape in self.shapes:
+            self.owner_map.collider.remove(shape, self)
         self.owner_map = None
 
     def on_enter(self, owner_map):
@@ -85,17 +85,19 @@ class Actor:
 
     def move(self, d):
         self.pos += d
-        if self.shape:
-            self.shape.move(d)
+        for shape in self.shapes:
+            shape.move(d)
 
     def move_to(self, pt):
         self.pos = pt.clone()
-        if self.shape:
-            self.shape.move_to(pt)
+        for shape in self.shapes:
+            shape.move_to(pt)
 
     def nudge(self, movement, no_slide=False, pushers=None):
-        if self.shape is None:
+        if not self.shapes:
             raise RuntimeError(f"Can't nudge actor {self!r} without a collision shape")
+        elif len(self.shapes) > 1:
+            raise RuntimeError(f"Can't nudge actor {self!r} with multiple collision shapes")
         if abs(movement.x) >= EPSILON:
             self.has_moved_since_last_pixel_snap = True
 
@@ -104,7 +106,7 @@ class Actor:
         pushers[self] = pushers.get(self, True)
 
         collider = self.owner_map.collider
-        shape = self.shape
+        shape = self.shapes[0]
         # Need to pass this to after_collisions.  Shouldn't need to clone it (as long as everyone is
         # well-behaved), since sliding returns a new vector
         previous_velocity = self.velocity
@@ -193,9 +195,9 @@ class Actor:
 
 
 class AnonymousCollision(Actor):
-    def __init__(self, shape, **kwargs):
+    def __init__(self, shapes, **kwargs):
         super().__init__(**kwargs)
-        self.shape = shape
+        self.shapes = shapes
 
 
 class ParallaxImage(Actor):
@@ -246,11 +248,6 @@ class TileLayerActor(Actor):
                 shape = shape.clone()
                 shape.move_to(Vector(x, y))
                 self.shapes.append(shape)
-
-    def attach_to_map(self, *args, **kwargs):
-        super().attach_to_map(*args, **kwargs)
-        for shape in self.shapes:
-            self.owner_map.collider.add(shape, self)
 
     def get_displayable(self):
         return self.displayable, 0, 0
@@ -354,11 +351,12 @@ class Player(Actor):
         #self.displayable.xpos = 100
         #self.displayable.update()
         if self.sprite.shape:
-            self.shape = self.sprite.shape.clone()
-            self.shape.move_to(self.pos)
+            shape = self.sprite.shape.clone()
+            shape.move_to(self.pos)
+            self.shapes = [shape]
 
             # Automatically determine our interact range: our radius, doubled
-            x0, y0, x1, y1 = self.shape.bbox()
+            x0, y0, x1, y1 = shape.bbox()
             radius = ((x1 - x0) / 2 + (y1 - y0) / 2) / 2
             self.interact_range = radius * 2.0
             self.interact_radius = radius * 0.375
@@ -450,8 +448,9 @@ class CherryKissesDecoration(Actor):
         sprite_name, _, pose_name = full_sprite_name.partition('/')
         self.sprite = self.bundle.spritesets[sprite_name].instantiate(pose_name)
         if self.sprite.shape:
-            self.shape = self.sprite.shape.clone()
-            self.shape.move_to(self.pos)
+            shape = self.sprite.shape.clone()
+            shape.move_to(self.pos)
+            self.shapes = [shape]
 
     def on_interact(self, player):
         renpy.call_in_new_context('zygarde_call', self.owner_map, 'show_generic_quip', self.quip, self.portrait, _clear_layers=False)
@@ -461,7 +460,7 @@ class CherryKissesDecoration(Actor):
 
 
 class RenpyLabel(Actor, name='renpy label'):
-    def __init__(self, *, pos, sprite, shape, facing='down', label, **kwargs):
+    def __init__(self, *, pos, sprite, shapes, facing='down', label, **kwargs):
         super().__init__(**kwargs)
 
         self.pos = pos
@@ -469,8 +468,8 @@ class RenpyLabel(Actor, name='renpy label'):
 
         self.sprite = sprite
         self.set_facing(facing)
-        if shape:
-            self.shape = shape.clone()
+        if shapes:
+            self.shapes = [shape.clone() for shape in shapes]
             # FIXME augh, this is relative from a sprite but absolute from a one-off shape.
             # probably something that should be fixed in object parsing?
             #self.shape.move_to(self.pos)
@@ -481,18 +480,18 @@ class RenpyLabel(Actor, name='renpy label'):
         if full_sprite_name and bundle:
             sprite_name = full_sprite_name.partition('/')[0]
             sprite = bundle.spritesets[sprite_name].instantiate()
-            shape = sprite.shape
+            shapes = [sprite.shape]
         else:
             sprite = None
-            shape = None
+            shape = []
 
         if not shape and template.collision_shapes:
-            shape = template.collision_shapes[0]
+            shapes = template.collision_shapes
 
         return cls(
             pos=template.position,
             sprite=sprite,
-            shape=shape,
+            shapes=shapes,
             facing=template.prop('facing', 'down'),
             label=template.prop('label'),
             bundle=bundle,
@@ -551,7 +550,7 @@ class Game:
             self.change_map(initial_map)
 
     # Pickle: Don't pickle the collider.  Recreate it entirely on load.
-    # XXX this won't work if there are any shapes in the collider that aren't an actor's .shape
+    # XXX this won't work if there are any shapes in the collider that aren't an actor's .shapes
     def __getstate__(self):
         state = self.__dict__.copy()
         state.pop('collider', None)
@@ -591,10 +590,12 @@ class Game:
         self.add_actor(self.player)
 
         map_margin = 32
-        self.add_actor(AnonymousCollision(BoxShape(0, -map_margin, new_map.width, map_margin)))  # top
-        self.add_actor(AnonymousCollision(BoxShape(0, new_map.height, new_map.width, map_margin)))  # bottom
-        self.add_actor(AnonymousCollision(BoxShape(-map_margin, 0, map_margin, new_map.height)))  # left
-        self.add_actor(AnonymousCollision(BoxShape(new_map.width, 0, map_margin, new_map.height)))  # left
+        self.add_actor(AnonymousCollision([
+            BoxShape(0, -map_margin, new_map.width, map_margin),  # top
+            BoxShape(0, new_map.height, new_map.width, map_margin),  # bottom
+            BoxShape(-map_margin, 0, map_margin, new_map.height),  # left
+            BoxShape(new_map.width, 0, map_margin, new_map.height),  # left
+        ]))
 
         # Extract actors from the map
         for layer in new_map.layers:
@@ -615,9 +616,7 @@ class Game:
                     bundle=self.bundle,
                 ))
             elif template.kind == 'collision' or template.kind is None:
-                self.add_actor(AnonymousCollision(
-                    shape=template.collision_shapes[0],
-                ))
+                self.add_actor(AnonymousCollision(template.collision_shapes))
             elif template.kind in Actor.NAMED_ACTOR_TYPES:
                 cls = Actor.NAMED_ACTOR_TYPES[template.kind]
                 self.add_actor(cls.from_template(template, bundle=self.bundle))
@@ -677,6 +676,8 @@ class Game:
             for shape, owner in self.collider.shapes.items():
                 if isinstance(shape, BoxShape):
                     yield renpy.store.Fixed(renpy.store.Solid('#f006'), xsize=absolute(shape.width), ysize=absolute(shape.height)), shape.x0, shape.y0
+                elif isinstance(shape, PolygonShape):
+                    yield PolygonDisplayable(shape.points, color='#f00'), shape.x0, shape.y0
             for actor in self.actors:
                 if hasattr(actor, 'pos'):
                     yield renpy.store.Solid('#f00', xsize=2, ysize=2), actor.pos.x - 1, actor.pos.y - 1

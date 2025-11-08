@@ -878,7 +878,7 @@ class PolygonShape(Shape):
             normal = (prev_point - pt).perpendicular()
             prev_point = pt
 
-            if normal == Vector.zero:
+            if normal.is_zero():
                 # Ignore zero vectors (where did you even come from)
                 pass
             elif normal.x == 0:
