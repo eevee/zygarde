@@ -256,6 +256,82 @@ class TileLayerActor(Actor):
         return self.displayable, 0, 0
 
 
+class Quilt(Actor, name='zygarde quilt'):
+    """An easy(ish) way to add depth to a top-down map.  Intended for maps that are drawn as one big
+    single image, not tiles.
+
+    Create a layer group with the class 'zygarde quilt' and give it an image layer and an object
+    layer.  Draw rectangles around large objects (buildings, furniture, etc.), then place a point
+    within each rectangle to mark its anchor (generally its bottom center).
+
+    Each rectangle will draw as a separate object and respect depth.  Any part of the image outside
+    of a rectangle won't be drawn at all.
+
+    Note that there is no collision or interaction with the quilt's "tiles".  You can do that with
+    objects on a normal object layer.
+    """
+    def __init__(self, image, tiles, **kwargs):
+        super().__init__(**kwargs)
+        self.pos = Vector()
+        self.tiles = tiles
+
+    @classmethod
+    def from_template(cls, template, **kwargs):
+        # XXX warn on != 1 image layers
+        image = None
+        rectangles = []
+        points = []
+        for sublayer in template.layer.sublayers:
+            if sublayer.type == 'imagelayer':
+                image = sublayer.image
+            elif sublayer.type == 'objectgroup':
+                for obj in sublayer.objects:
+                    if obj.form == 'shape':
+                        rectangles.append(obj.shapes[0].bbox())
+                    elif obj.form == 'point':
+                        points.append(Vector(obj.x, obj.y))
+
+        tiles = []
+        for x0, y0, x1, y1 in rectangles:
+            # TODO warn on multiple?
+            # XXX how do i handle one on a shared border??
+            for point in points:
+                if x0 <= point.x <= x1 and y0 <= point.y <= y1:
+                    anchor = point
+                    break
+            else:
+                anchor = Vector(x0, y0)
+
+            tiles.append(QuiltTile(image, (x0, y0, x1, y1), anchor))
+
+        return cls(image, tiles, **kwargs)
+
+    def on_enter(self, *args, **kwargs):
+        super().on_enter(*args, **kwargs)
+
+        for tile in self.tiles:
+            self.owner_map.add_actor(tile)
+
+
+class QuiltTile(Actor):
+    def __init__(self, image, bbox, anchor):
+        super().__init__()
+
+        x0, y0, x1, y1 = bbox
+        # XXX as with Sprite, the anchor doesn't apply without a Fixed
+        self.displayable = renpy.store.Fixed(
+            renpy.store.Transform(image,
+                crop=(x0, y0, x1 - x0, y1 - y0),
+                xoffset=absolute(x0 - anchor.x),
+                yoffset=absolute(y0 - anchor.y))
+        )
+
+        self.pos = anchor
+
+    def get_displayable(self):
+        return self.displayable, self.pos.x, self.pos.y
+
+
 class Player(Actor):
     velocity = None
     pos = None

@@ -277,8 +277,9 @@ class Sprite:
 
     def get_displayable(self):
         # TODO feels probably more efficient to use an ATL wrapper here?
-        d = renpy.display.layout.Crop(
-            self.pose.frames[self.anim_frame], self.spriteset.image,
+        d = renpy.store.Transform(
+            self.spriteset.image,
+            crop=self.pose.frames[self.anim_frame],
             xoffset=absolute(-self.pose.anchor.x),
             yoffset=absolute(-self.pose.anchor.y))
         if self.pose.mirrored:

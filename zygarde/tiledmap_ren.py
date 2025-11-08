@@ -366,6 +366,7 @@ class Layer:
 
         self.type = 'tilelayer'
 
+        self.sublayers = []
         self.objects = []
         self.properties = {}
 
