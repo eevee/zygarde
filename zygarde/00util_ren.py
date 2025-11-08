@@ -4,30 +4,28 @@
 init -100 python in zygarde:
 """
 
+from collections import namedtuple
 import math
 import numbers
 
-class Vector(python_object):
-    __slots__ = ('x', 'y')
+class Vector(namedtuple('Vector', ('x', 'y'))):
+    __slots__ = ()
 
-    def __init__(self, x=0., y=None):
+    def __new__(cls, x=0., y=None):
         if isinstance(x, Vector):
-            self.x, self.y = x.x, x.y
+            # Vectors are immutable so there's nothing to do!
+            return x
         elif isinstance(x, tuple):
             assert y is None
-            self.x, self.y = x
+            return super().__new__(cls, *x)
         else:
             if y is None:
                 y = x
-            self.x = x
-            self.y = y
+            return super().__new__(cls, x, y)
 
     def clone(self):
-        return type(self)(self.x, self.y)
-
-    def set(self, x, y):
-        self.x = x
-        self.y = y
+        # Immutable, so clone is a no-op
+        return self
 
     def __repr__(self):
         return f"{type(self).__name__}({self.x!r}, {self.y!r})"
@@ -115,14 +113,12 @@ function vector.dist2(a, b)
 end
 """
 
-    def normalize(self):
+    def normalized(self):
         length = self.length()
         if length > 0:
-            self.x, self.y = self.x / length, self.y / length
-        return self
-
-    def normalized(self):
-        return self.clone().normalize()
+            return type(self)(self.x / length, self.y / length)
+        else:
+            return self
 
     """
 function vector:rotateInplace(phi)

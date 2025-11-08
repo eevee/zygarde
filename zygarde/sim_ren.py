@@ -46,7 +46,7 @@ class Actor:
             self.shape.move(d.x, d.y)
 
     def move_to(self, pt):
-        self.pos.set(pt.x, pt.y)
+        self.pos = pt.clone()
         if self.shape:
             self.shape.move_to(pt)
 
@@ -288,7 +288,7 @@ class Player(Actor):
                 if hasattr(type(target), 'on_interact'):
                     target.on_interact(self)
 
-        self.decision_walk.set(0, 0)
+        self.decision_walk = Vector()
         self.decision_interact = False
 
         self.update_pose()
@@ -466,13 +466,13 @@ class Game:
     def update_camera(self, width, height):
         mx = width * 0.25
         my = width * 0.25
-        self.camera.x = max(self.player.pos.x + mx - width,  min(self.player.pos.x - mx, self.camera.x))
-        self.camera.y = max(self.player.pos.y + my - height, min(self.player.pos.y - my, self.camera.y))
+        camera_x = max(self.player.pos.x + mx - width,  min(self.player.pos.x - mx, self.camera.x))
+        camera_y = max(self.player.pos.y + my - height, min(self.player.pos.y - my, self.camera.y))
         # Cap to map edges
-        self.camera.x = max(0, min(self.current_map.width - width, self.camera.x))
-        self.camera.y = max(0, min(self.current_map.height - height, self.camera.y))
-        #self.renderer.children.sort(key=lambda d: self.displayable_to_actor[d].z)
-        #print([id(c) for c in self.renderer.children])
+        camera_x = max(0, min(self.current_map.width - width, camera_x))
+        camera_y = max(0, min(self.current_map.height - height, camera_y))
+
+        self.camera = Vector(camera_x, camera_y)
 
     def get_displayables(self):
         tups = []
