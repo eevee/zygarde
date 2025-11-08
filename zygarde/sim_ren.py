@@ -43,7 +43,7 @@ class Actor:
     def move(self, d):
         self.pos += d
         if self.shape:
-            self.shape.move(d.x, d.y)
+            self.shape.move(d)
 
     def move_to(self, pt):
         self.pos = pt.clone()
@@ -86,7 +86,7 @@ class Actor:
             successful, hits = collider.sweep(shape, movement, pass_callback)
             all_hits.append(hits)
             if successful.x != 0 or successful.y != 0:
-                shape.move(successful.x, successful.y)
+                shape.move(successful)
                 total_movement += successful
 
             if no_slide or self.never_slide:

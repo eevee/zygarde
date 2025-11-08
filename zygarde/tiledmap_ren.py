@@ -604,7 +604,7 @@ class Tileset:
 
                 if anchor:
                     if 'shape' in args:
-                        args['shape'].move(-anchor.x, -anchor.y)
+                        args['shape'].move(-anchor)
                         args['shape'].commit_offset()
                     if facing not in default_anchors[sprite_name]:
                         default_anchors[sprite_name][facing] = anchor

@@ -692,7 +692,7 @@ class Shape:
     # Default implementation converts the position to relative and calls move().
     # XXX offset is really the anchor it seems like?
     def move_to(self, pt):
-        self.move(pt.x - self.offset.x, pt.y - self.offset.y)
+        self.move(pt - self.offset)
 
 
     # Collision API
@@ -879,16 +879,14 @@ class PolygonShape(Shape):
     def bbox(self):
         return self.x0, self.y0, self.x1, self.y1
 
-    def move(self, dx, dy):
-        self.offset.x += dx
-        self.offset.y += dy
-        self.x0 = self.x0 + dx
-        self.x1 = self.x1 + dx
-        self.y0 = self.y0 + dy
-        self.y1 = self.y1 + dy
-        for pt in self.points:
-            pt.x += dx
-            pt.y += dy
+    def move(self, d):
+        self.offset += d
+        self.x0 = self.x0 + d.x
+        self.x1 = self.x1 + d.x
+        self.y0 = self.y0 + d.y
+        self.y1 = self.y1 + d.y
+        for i, pt in enumerate(self.points):
+            self.points[i] = pt + d
         self.update_blockmaps()
 
     def center(self):
