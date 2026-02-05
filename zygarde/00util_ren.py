@@ -193,13 +193,16 @@ def is_polygon_convex(points):
 
     Doesn't work for "polygons" where the edges cross each other, so don't do that.
     """
-    # A simple polygon is convex iff the cross products of adjacent points (in the same order) all
-    # have the same sign
-    cross0 = points[-1] @ points[0]
+    # A simple polygon is convex iff the cross products of adjacent edge
+    # vectors (in the same order) all have the same sign
+    last_edge = points[1] - points[0]
+    cross0 = (points[0] - points[-1]) @ last_edge
 
     for p, q in zip(points, points[1:]):
-        if (p @ q) * cross0 <= 0:
+        next_edge = q - p
+        if (last_edge @ next_edge) * cross0 < 0:
             return False
+        last_edge = next_edge
 
     return True
 
