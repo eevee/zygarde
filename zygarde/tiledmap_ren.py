@@ -293,15 +293,11 @@ class ActorTemplate:
 
     @classmethod
     def from_object(cls, obj, layer):
-        position = Vector(obj.x, obj.y)
-        if obj.form == 'tile' and obj.tile.anchor:
-            position += obj.tile.anchor
-
         return cls(
             object_id=obj.object_id,
             key=obj.name,
             kind=obj.kind,
-            position=position,
+            position=Vector(obj.x, obj.y),
             mirror=None,
             layer=layer,
             object=obj,
@@ -474,7 +470,8 @@ class MapObject:
         if 'gid' in data:
             self.tileset, self.tile_id = parent_map.resolve_gid(data['gid'])
             self.mirror = False
-            # XXX i think this may need to check the map's tile positioning
+            # Tiled stores these by their bottom left corner, but we want top left thank you
+            # XXX i think this may need to check the map's tile positioning?
             self.y -= data['height']
 
             x = self.x
