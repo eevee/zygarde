@@ -277,13 +277,22 @@ class Sprite:
 
     def get_displayable(self):
         # TODO feels probably more efficient to use an ATL wrapper here?
-        d = renpy.store.Transform(
-            self.spriteset.image,
-            crop=self.pose.frames[self.anim_frame],
-            xoffset=absolute(-self.pose.anchor.x),
-            yoffset=absolute(-self.pose.anchor.y))
+        cropspec = self.pose.frames[self.anim_frame]
         if self.pose.mirrored:
-            d.xzoom = -1
+            _, _, w, _ = cropspec
+            d = renpy.store.Transform(
+                self.spriteset.image,
+                crop=cropspec,
+                xoffset=absolute(-(w - self.pose.anchor.x)),
+                yoffset=absolute(-self.pose.anchor.y),
+                xzoom=-1,
+            )
+        else:
+            d = renpy.store.Transform(
+                self.spriteset.image,
+                crop=cropspec,
+                xoffset=absolute(-self.pose.anchor.x),
+                yoffset=absolute(-self.pose.anchor.y))
         # XXX not sure why this Fixed wrapper is necessary, but the anchor doesn't apply otherwise?
         return renpy.store.Fixed(d)
         #return renpy.store.Fixed(d, renpy.store.Solid('#f00', xsize=4, ysize=4))
