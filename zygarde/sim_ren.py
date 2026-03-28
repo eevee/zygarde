@@ -11,6 +11,8 @@ import weakref
 class Actor:
     NAMED_ACTOR_TYPES = {}
     z = 0
+    # For things off the ground.  Combines with y position for draw sorting
+    altitude = 0
     sprite = None
     # A Ren'Py Transform that will be automatically applied to the displayable (so there's no need
     # to apply it from get_displayable()!)
@@ -491,7 +493,7 @@ class RenpyLabel(Actor, name='renpy label'):
         if not shape and template.collision_shapes:
             shapes = template.collision_shapes
 
-        return cls(
+        self = cls(
             pos=template.position,
             sprite=sprite,
             shapes=shapes,
@@ -500,6 +502,10 @@ class RenpyLabel(Actor, name='renpy label'):
             bundle=bundle,
             **kwargs,
         )
+
+        self.altitude = template.prop('altitude', self.altitude)
+
+        return self
 
     def on_interact(self, player):
         # XXX ok but how do i do a jump that advances the game?
@@ -670,7 +676,7 @@ class Game:
             ret = actor.get_displayable()
             if ret is not None:
                 tups.append((actor, *ret))
-        tups.sort(key=lambda tup: (tup[0].z, tup[0].pos.y))
+        tups.sort(key=lambda tup: (tup[0].z, tup[0].pos.y + tup[0].altitude))
         for actor, d, x, y in tups:
             if actor.transform:
                 d = actor.transform(d)
