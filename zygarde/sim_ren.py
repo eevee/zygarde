@@ -668,7 +668,7 @@ class Game:
                     bundle=self.bundle,
                 ))
             elif template.kind == 'collision' or template.kind is None:
-                self.add_actor(AnonymousCollision(template.collision_shapes))
+                self.add_actor(AnonymousCollision.from_template(template))
             elif template.kind in Actor.NAMED_ACTOR_TYPES:
                 cls = Actor.NAMED_ACTOR_TYPES[template.kind]
                 self.add_actor(cls.from_template(template, bundle=self.bundle), key=template.key)
