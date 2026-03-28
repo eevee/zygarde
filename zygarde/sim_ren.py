@@ -354,7 +354,7 @@ class Player(Actor):
     walk_speed = 192
     decision_walk = Vector()
     interact_radius = 4
-    interact_range = 48
+    interact_range = 64
     decision_interact = False
 
     def __init__(self, *, sprite_name, walk_speed=192, **kwargs):
