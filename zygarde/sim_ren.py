@@ -58,7 +58,7 @@ class Actor:
         ``attach_to_map``.
         """
         for shape in self.shapes:
-            self.owner_map.collider.remove(shape, self)
+            self.owner_map.collider.remove(shape)
         self.owner_map = None
 
     def on_enter(self, owner_map):
