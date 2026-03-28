@@ -557,7 +557,7 @@ class Game:
     camera = Vector()
     blockmap_size = 128
 
-    debug_draw_shapes = True
+    debug_draw_shapes = False
 
     freeze = False
 
