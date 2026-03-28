@@ -6,7 +6,8 @@ init -100 python in zygarde:
 
 import bisect
 import posixpath
-from pathlib import PurePath
+# DO NOT generate windows paths for renpy or it will explode immediately
+from pathlib import PurePosixPath
 import warnings
 
 
@@ -77,13 +78,13 @@ def parse_tiled_shape(objdef):
 
 class TiledBundle:
     def __init__(self, root='', *, autoload_tilesets=True):
-        self.root = PurePath(root)
+        self.root = PurePosixPath(root)
         self.loaded = dict()
         self.spritesets = {}
 
         if autoload_tilesets:
             for strpath in renpy.list_files():
-                path = PurePath(strpath)
+                path = PurePosixPath(strpath)
                 if path.suffix != '.tsj':
                     continue
                 try:
@@ -94,7 +95,7 @@ class TiledBundle:
                     self.load(relpath)
 
     def load(self, path):
-        path = PurePath(posixpath.normpath(path))
+        path = PurePosixPath(posixpath.normpath(path))
         if path in self.loaded:
             return self.loaded[path]
 
@@ -126,7 +127,7 @@ class Map:
         self.height = height
         self.tilewidth = tilewidth
         self.tileheight = tileheight
-        self.path = PurePath(path)
+        self.path = PurePosixPath(path)
         self.bundle = bundle
 
         self.layers = []
@@ -511,7 +512,7 @@ class MapObject:
 
 class Tileset:
     def __init__(self, path=None, bundle=None):
-        self.path = PurePath(path)
+        self.path = PurePosixPath(path)
         self.bundle = bundle
 
     @classmethod
