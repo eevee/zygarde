@@ -674,13 +674,22 @@ class Game:
             #self.renderer.add(disp)
 
     def update_camera(self, width, height):
-        mx = width * 0.25
-        my = width * 0.25
-        camera_x = max(self.player.pos.x + mx - width,  min(self.player.pos.x - mx, self.camera.x))
-        camera_y = max(self.player.pos.y + my - height, min(self.player.pos.y - my, self.camera.y))
-        # Cap to map edges
-        camera_x = max(0, min(self.current_map.width - width, camera_x))
-        camera_y = max(0, min(self.current_map.height - height, camera_y))
+        mx = width * 0.375
+        my = height * 0.375
+        if self.current_map.width < width:
+            # Too-small map just gets centered
+            camera_x = (self.current_map.width - width) / 2
+        else:
+            # Fit player within the margins
+            camera_x = max(self.player.pos.x + mx - width,  min(self.player.pos.x - mx, self.camera.x))
+            # Cap to map edges, or center if the map is smaller than the viewport
+            camera_x = max(0, min(self.current_map.width - width, camera_x))
+
+        if self.current_map.height < height:
+            camera_y = (self.current_map.height - height) / 2
+        else:
+            camera_y = max(self.player.pos.y + my - height, min(self.player.pos.y - my, self.camera.y))
+            camera_y = max(0, min(self.current_map.height - height, camera_y))
 
         self.camera = Vector(camera_x, camera_y)
 
