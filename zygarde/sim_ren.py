@@ -21,6 +21,7 @@ class Actor:
     owner_map = None
     facing = 'right'
 
+    interact_passthru = False
     never_slide = False
 
     def __init__(self, *, bundle=None):
@@ -203,6 +204,15 @@ class AnonymousCollision(Actor):
     def __init__(self, shapes, **kwargs):
         super().__init__(**kwargs)
         self.shapes = shapes
+
+    @classmethod
+    def from_template(cls, template):
+        self = cls(template.collision_shapes)
+
+        if template.prop('interact passthru', False):
+            self.interact_passthru = True
+
+        return self
 
 
 class ParallaxImage(Actor):
@@ -401,21 +411,25 @@ class Player(Actor):
             # that ends the interaction immediately!
             # FIXME probably this should be done at the end of the update, by the map/game
             self.decision_interact = False
-            def ray_filter(actor):
+            def ray_filter(collision):
+                actor = collision.their_owner
                 if actor is self:
                     return True
 
-                return False
+                # Allow the ray only through things that are interact_passthru.  Anything else stops
+                # it, whether interactable or not
+                return actor.interact_passthru
             ray = BoxShape(self.pos.x - self.interact_radius, self.pos.y - self.interact_radius, self.interact_radius * 2, self.interact_radius * 2)
             if is_walking:
                 ray_direction = self.decision_walk.normalized()
             else:
                 ray_direction = FACING_TO_VECTOR[self.facing]
             successful, hits = self.owner_map.collider.sweep(ray, ray_direction * self.interact_range, ray_filter)
-            if hits:
-                target = hits[-1].their_owner
-                if hasattr(type(target), 'on_interact'):
+            for hit in hits:
+                target = hit.their_owner
+                if target is not self and hasattr(type(target), 'on_interact'):
                     target.on_interact(self)
+                    break
 
         self.decision_walk = Vector()
 
