@@ -654,6 +654,18 @@ class Game:
         for actor in self.actors:
             actor.update(dt)
 
+    def run(self):
+        """Allow the game to take control, until it's exited again with a 'zygarde jump' interaction
+        or similar.  (Custom actors can call `renpy.end_interaction` with either the name of a label
+        to jump to, or `None` to simply resume from where this function was called.)
+
+        This function usually performs a jump, but it isn't required to, so you may want to put a
+        sensible fallback jump after this call (or put it inside a loop, etc).
+        """
+        label = renpy.call_screen('zygarde_run', self)
+        if label is not None:
+            renpy.jump(label)
+
     # Rendering
     # XXX rather renpy-specific, but, whatever?
 
