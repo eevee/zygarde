@@ -19,6 +19,7 @@ class Actor:
     transform = None
     shapes = ()
     owner_map = None
+    _key = None
     facing = 'right'
 
     interact_passthru = False
@@ -604,15 +605,35 @@ class Game:
         self.__dict__.clear()
         self.__setstate__(compressed)
 
-    def add_actor(self, actor):
+    # TODO these should probably check for being on the right map etc
+    def add_actor(self, actor, *, key=None):
         self.actors.append(actor)
+        if key is not None:
+            actor._key = key
+            self.actors_by_key[key] = actor
         actor.on_enter(self)
+
+    def remove_actor(self, actor):
+        actor.on_leave(self)
+        if actor._key:
+            self.actors_by_key.pop(actor._key)
+            actor._key = None
+        self.actors.remove(actor)
+
+    def remove_actor_by_key(self, key):
+        actor = self.actors_by_key.get(key)
+        if actor:
+            self.remove_actor(actor)
+            return actor
+        else:
+            return None
 
     def change_map(self, new_map):
         if isinstance(new_map, str):
             new_map = self.bundle.load(new_map)
 
         self.actors = []
+        self.actors_by_key = {}
         self.current_map = new_map
         self.player.move_to(new_map.player_start)
         self.add_actor(self.player)
@@ -647,7 +668,7 @@ class Game:
                 self.add_actor(AnonymousCollision(template.collision_shapes))
             elif template.kind in Actor.NAMED_ACTOR_TYPES:
                 cls = Actor.NAMED_ACTOR_TYPES[template.kind]
-                self.add_actor(cls.from_template(template, bundle=self.bundle))
+                self.add_actor(cls.from_template(template, bundle=self.bundle), key=template.key)
             else:
                 warnings.warn(
                     f"Found an object with an unrecognized actor type {template.kind!r} in {new_map.path}, layer {template.layer.name!r}, at {template.position}")
