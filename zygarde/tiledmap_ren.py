@@ -325,7 +325,7 @@ class ActorTemplate:
             object_id=None,
             key=None,
             kind=layer.kind,
-            position=Vector(layer.x, layer.y),
+            position=layer.offset,
             mirror=None,
             layer=layer,
             object=None,
@@ -353,8 +353,7 @@ class ActorTemplate:
 
 
 class Layer:
-    x = 0
-    y = 0
+    offset = Vector()
 
     def __init__(self, name, parent_map):
         self.name = name
@@ -371,9 +370,9 @@ class Layer:
         self = cls(data['name'], parent_map)  #, data['width'], data['height'])
         self.kind = data.get('class') or None
 
-        # XXX i only support these for images atm, but i /think/ they work for tiles as well...?
-        self.x = data.get('x', 0)
-        self.y = data.get('y', 0)
+        # Mostly for image layers, but does work for tile layers too
+        # (Note there are also x/y properties, but they're deprecated)
+        self.offset = Vector(data.get('offsetx', 0), data.get('offsety', 0))
 
         self.type = data['type']
         if self.type == 'tilelayer':
