@@ -12,6 +12,9 @@ class Actor:
     NAMED_ACTOR_TYPES = {}
     z = 0
     sprite = None
+    # A Ren'Py Transform that will be automatically applied to the displayable (so there's no need
+    # to apply it from get_displayable()!)
+    transform = None
     shapes = ()
     owner_map = None
     facing = 'right'
@@ -669,6 +672,8 @@ class Game:
                 tups.append((actor, *ret))
         tups.sort(key=lambda tup: (tup[0].z, tup[0].pos.y))
         for actor, d, x, y in tups:
+            if actor.transform:
+                d = actor.transform(d)
             yield d, x, y
 
         # FIXME this is mad slow and i think it's bc it breaks caching by creating new things every frame?
