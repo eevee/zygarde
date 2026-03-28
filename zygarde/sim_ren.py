@@ -482,7 +482,7 @@ class CherryKissesDecoration(Actor):
         return self.sprite.get_displayable(), self.pos.x, self.pos.y
 
 
-class RenpyLabel(Actor, name='renpy label'):
+class Jump(Actor, name='zygarde jump'):
     def __init__(self, *, pos, sprite, shapes, facing='down', label, **kwargs):
         super().__init__(**kwargs)
 
@@ -499,16 +499,19 @@ class RenpyLabel(Actor, name='renpy label'):
 
     @classmethod
     def from_template(cls, template, bundle=None, **kwargs):
+        sprite = None
+        shapes = []
+
         full_sprite_name = template.prop('sprite name')
         if full_sprite_name and bundle:
-            sprite_name = full_sprite_name.partition('/')[0]
-            sprite = bundle.spritesets[sprite_name].instantiate()
-            shapes = [sprite.shape]
-        else:
-            sprite = None
-            shape = []
+            sprite_name, _, pose = full_sprite_name.partition('/')
+            sprite = bundle.spritesets[sprite_name].instantiate(pose)
+            if sprite.shape:
+                shape = sprite.shape.clone()
+                shape.move_to(template.position)
+                shapes = [shape]
 
-        if not shape and template.collision_shapes:
+        if not shapes and template.collision_shapes:
             shapes = template.collision_shapes
 
         self = cls(
