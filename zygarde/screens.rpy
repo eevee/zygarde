@@ -11,6 +11,6 @@ label zygarde_advance(zygame):
         if _return is None:
             jump .break
         else:
-            call expression _return
+            call expression _return from _zygarde__zygarde_advance
 label .break:
     return
