@@ -217,22 +217,25 @@ class AnonymousCollision(Actor):
 
 class ParallaxImage(Actor):
     z = -1
-    def __init__(self, image, **kwargs):
+    def __init__(self, image, offset=None, **kwargs):
         super().__init__(**kwargs)
         self.image = image
         # XXX
         self.pos = Vector()
+        self.offset = offset or Vector()
 
     @classmethod
     def from_layer(cls, layer):
-        return cls(layer.image)
+        self = cls(layer.image, offset=layer.offset)
+        self.z = layer.prop('z', -1)
+        return self
 
     def to_renpy(self):
         # XXX
         return renpy.display.transform.Transform(self.image, alpha=0.25)
 
     def get_displayable(self):
-        return self.image, 0, 0
+        return self.image, self.offset.x, self.offset.y
 
 
 class TileLayerActor(Actor):
@@ -517,6 +520,8 @@ class RenpyLabel(Actor, name='renpy label'):
             **kwargs,
         )
 
+        # TODO these is common enough, i wonder if they should work on arbitrary actors?
+        self.z = template.prop('z', self.z)
         self.altitude = template.prop('altitude', self.altitude)
 
         return self
