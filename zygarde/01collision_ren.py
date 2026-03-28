@@ -1101,6 +1101,8 @@ class Blockmap(python_object):
 
     def remove(self, obj):
         obj.forget_blockmap(self)
+        if obj not in self.bboxes:
+            return
         x0, y0, x1, y1 = self.bboxes[obj]
         a0, b0 = self.to_block_units(x0, y0)
         a1, b1 = self.to_block_units(x1, y1)
@@ -1235,7 +1237,7 @@ class Collider(python_object):
 
     def remove(self, shape):
         self.blockmap.remove(shape)
-        self.shapes.pop(shape)
+        self.shapes.pop(shape, None)
 
     def get_owner(self, shape):
         return self.shapes.get(shape)
